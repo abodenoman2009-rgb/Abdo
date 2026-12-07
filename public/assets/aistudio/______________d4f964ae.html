@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ستوديو صدى</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<style>
+:root{--bg:#f3f4f7;--pan:#fff;--pan2:#eceef3;--ink:#14171f;--mut:#6a7183;--acc:#0fb58a;--acc2:#f0953a;--on:#fff;--line:#dfe2ea;--wave:#7b8397;--wsel:#0fb58a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1016;--pan:#171b24;--pan2:#202533;--ink:#eef1f7;--mut:#8f97ab;--acc:#3ee0b0;--acc2:#ffb454;--on:#06231a;--line:#272d3c;--wave:#4a5268;--wsel:#3ee0b0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1016;--pan:#171b24;--pan2:#202533;--ink:#eef1f7;--mut:#8f97ab;--acc:#3ee0b0;--acc2:#ffb454;--on:#06231a;--line:#272d3c;--wave:#4a5268;--wsel:#3ee0b0;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,system-ui,sans-serif;line-height:1.5;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
+header svg{width:30px;height:30px}
+header b{font-size:1.2rem;font-weight:800;flex:1}
+main{max-width:620px;margin:0 auto;padding:0 14px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+h2{font-size:.95rem;font-weight:700;margin:0 0 4px}
+p.sub{margin:0 0 12px;color:var(--mut);font-size:.85rem}
+button{font:inherit;border:0;cursor:pointer;color:var(--ink);background:var(--pan2);border-radius:12px;padding:10px 14px;font-weight:700;min-height:44px}
+button.pri{background:var(--acc);color:var(--on)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.hero{text-align:center;padding:34px 18px}
+.hero h1{font-size:1.5rem;margin:14px 0 6px;font-weight:800}
+.hero p{color:var(--mut);margin:0 0 20px}
+.hero .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.hero.over{border-color:var(--acc)}
+.ring{width:84px;height:84px;margin:auto;border-radius:50%;background:var(--pan2);display:grid;place-items:center}
+.ring svg{width:40px;height:40px}
+.fname{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{display:flex;justify-content:space-between;color:var(--mut);font-size:.82rem;direction:ltr;margin-top:6px;font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;touch-action:none}
+#wave{height:120px;border-radius:12px;background:var(--pan2);margin-top:8px}
+#spec{height:34px;margin-top:10px}
+.tp{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
+.tp .play{width:68px;height:68px;border-radius:50%;padding:0;display:grid;place-items:center}
+.tp .play svg{width:30px;height:30px}
+.tp .sm{width:48px;height:48px;border-radius:50%;padding:0;display:grid;place-items:center}
+.presets{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.pr{text-align:start;padding:12px;background:var(--pan2);border:2px solid transparent;border-radius:14px;min-height:64px}
+.pr small{display:block;color:var(--mut);font-weight:400;font-size:.78rem}
+.pr.on{border-color:var(--acc)}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:14px 0}
+.row output{color:var(--acc);font-weight:700;direction:ltr;font-size:.9rem}
+.row input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:30px;margin:0}
+.sw{display:flex;align-items:center;gap:12px;background:var(--pan2);padding:12px;border-radius:14px;margin-top:8px}
+.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.sw small{display:block;color:var(--mut)}
+.eq{display:flex;justify-content:space-between;direction:ltr;padding:4px 0}
+.band{display:flex;flex-direction:column;align-items:center;gap:6px;width:20%}
+.vs{position:relative;width:40px;height:170px}
+.vs input{position:absolute;width:170px;height:40px;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) rotate(-90deg);accent-color:var(--acc)}
+.band output{font-size:.78rem;color:var(--acc);font-weight:700}
+.band span{font-size:.78rem;color:var(--mut)}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--pan);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:6}
+nav button{flex:1;background:none;font-size:.74rem;font-weight:500;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:52px}
+nav button svg{width:22px;height:22px}
+nav button[aria-selected=true]{color:var(--acc);font-weight:800}
+.bar{height:8px;background:var(--pan2);border-radius:8px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.msg{color:var(--mut);font-size:.88rem;margin:10px 0 0}
+.fmt{display:flex;gap:8px;margin:8px 0 14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><g fill="var(--on)"><rect x="6" y="13" width="3" height="6" rx="1.5"/><rect x="11" y="8" width="3" height="16" rx="1.5"/><rect x="16" y="11" width="3" height="10" rx="1.5"/><rect x="21" y="6" width="3" height="20" rx="1.5"/></g></svg>
+  <b>ستوديو صدى</b>
+  <button id="newBtn" hidden>ملف جديد</button>
+</header>
+<main>
+<section class="card hero" id="hero">
+  <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linecap="round"><path d="M12 15V4M7 8l5-5 5 5M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg></div>
+  <h1>عدّل صوتك باحتراف</h1>
+  <p>اسحب ملفاً صوتياً هنا أو اختره من جهازك. المعالجة تتم على جهازك ولا يُرفع شيء.</p>
+  <div class="btns"><button class="pri" id="pick">اختيار ملف</button><button id="rec">تسجيل بالميكروفون</button></div>
+  <p class="msg" id="hmsg"></p>
+  <input type="file" id="file" accept="audio/*" hidden>
+</section>
+
+<div id="app" hidden>
+  <section class="card">
+    <div class="fname" id="fname"></div>
+    <canvas id="wave" aria-label="موجة الصوت. اسحب المقبضين للقص واضغط للانتقال"></canvas>
+    <div class="meta"><span id="cur">0:00</span><span id="sel"></span><span id="tot">0:00</span></div>
+    <canvas id="spec" aria-hidden="true"></canvas>
+    <div class="tp">
+      <button class="sm" id="back" aria-label="رجوع 5 ثوانٍ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 109-9M3 4v5h5"/></svg></button>
+      <button class="pri play" id="play" aria-label="تشغيل"></button>
+      <button class="sm" id="fwd" aria-label="تقديم 5 ثوانٍ"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 11-9-9M21 4v5h-5"/></svg></button>
+    </div>
+  </section>
+
+  <section class="card" data-p="fx"><h2>تأثيرات جاهزة</h2><p class="sub">اختر تأثيراً وسيُطبَّق فوراً أثناء التشغيل</p><div class="presets" id="presets"></div></section>
+
+  <section class="card" data-p="tone" hidden>
+    <h2>الصوت</h2><p class="sub">المستوى والسرعة والتحسين</p><div id="g1"></div>
+    <label class="sw"><input type="checkbox" id="clean"><span>تحسين الصوت<small>يزيل الدمدمة ويثبّت المستوى</small></span></label>
+  </section>
+
+  <section class="card" data-p="eq" hidden><h2>الموازن</h2><p class="sub">ارفع أو اخفض كل نطاق ترددي</p><div class="eq" id="eq"></div></section>
+
+  <section class="card" data-p="echo" hidden><h2>الصدى والقاعة</h2><p class="sub">أضف عمقاً ومساحة لصوتك</p><div id="g3"></div></section>
+
+  <section class="card" data-p="mod" hidden><h2>مؤثرات إبداعية</h2><p class="sub">تشويه، كورس، فلانجر، ترمولو، روبوت وفلتر</p><div id="g5"></div></section>
+
+  <section class="card" data-p="out" hidden>
+    <h2>التصدير</h2><p class="sub">يُحفظ الجزء المحدد بكل التأثيرات</p>
+    <div id="g4"></div>
+    <button class="pri" id="export" style="width:100%">تجهيز وحفظ MP3</button>
+    <div class="bar" id="bar" hidden><i id="bari"></i></div>
+    <p class="msg" id="exmsg"></p>
+    <button id="reset" style="width:100%;margin-top:10px">إعادة ضبط كل التأثيرات</button>
+  </section>
+</div>
+</main>
+<nav id="nav" hidden role="tablist"></nav>
+
+<script>
+const $=id=>document.getElementById(id);
+const ICO={play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'};
+const DEF={vol:1,rate:1,eq:[0,0,0,0,0],echo:0,delay:.3,fb:.35,reverb:0,clean:false,fin:0,fout:0,drive:0,lp:20000,chorus:0,flange:0,trem:0,tfreq:5,ring:0,rfreq:60,pan:0};
+const clone=o=>JSON.parse(JSON.stringify(o));
+let S=clone(DEF),buf=null,peaks=[],ctx=null,G=null,src=null,playing=false,off=0,t0=0,ts=0,te=1,drag=null,curPreset='الأصلي';
+
+/* ---------- controls ---------- */
+function slider(host,k,label,mn,mx,st,f){
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<label for="s_${k}">${label}</label><output id="v_${k}"></output><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${st}">`;
+  $(host).appendChild(r);r._f=f;
+  r.querySelector('input').oninput=e=>{rebase();S[k]=+e.target.value;$('v_'+k).textContent=f(S[k]);apply()};
+  return r;
+}
+const pct=v=>Math.round(v*100)+'%',sec=v=>v.toFixed(2)+' ث';
+const F={vol:pct,rate:v=>v.toFixed(2)+'x',echo:pct,delay:sec,fb:pct,reverb:pct,fin:v=>v.toFixed(1)+' ث',fout:v=>v.toFixed(1)+' ث',drive:pct,chorus:pct,flange:pct,trem:pct,ring:pct,tfreq:v=>v.toFixed(1)+' هرتز',rfreq:v=>Math.round(v)+' هرتز',lp:v=>v>=20000?'بدون فلتر':Math.round(v)+' هرتز',pan:v=>v==0?'وسط':(v<0?'يسار ':'يمين ')+Math.round(Math.abs(v)*100)+'%'};
+[['g1','vol','مستوى الصوت',0,2,.01],['g1','rate','السرعة والنغمة',.5,2,.01],['g1','fin','تلاشي البداية',0,5,.1],['g1','fout','تلاشي النهاية',0,5,.1],
+ ['g3','echo','قوة الصدى',0,1,.01],['g3','delay','مدة الصدى',.05,1,.01],['g3','fb','تكرار الصدى',0,.85,.01],['g3','reverb','صدى القاعة',0,1,.01],
+ ['g5','drive','تشويه (ديستورشن)',0,1,.01],['g5','lp','فلتر الحدّة (أقل = أكتم)',300,20000,100],['g5','chorus','كورس (تعدد الأصوات)',0,1,.01],['g5','flange','فلانجر (نفّاث)',0,1,.01],['g5','trem','ترمولو (اهتزاز)',0,1,.01],['g5','tfreq','سرعة الترمولو',.5,15,.1],['g5','ring','روبوت',0,1,.01],['g5','rfreq','نغمة الروبوت',20,400,1],['g5','pan','التوازن يمين / يسار',-1,1,.01]]
+ .forEach(([h,k,l,a,b,s])=>slider(h,k,l,a,b,s,F[k]));
+const BANDS=[['60','جهير'],['230','دافئ'],['910','وسط'],['3.6k','وضوح'],['14k','هواء']];
+BANDS.forEach((b,i)=>{
+  const d=document.createElement('div');d.className='band';
+  d.innerHTML=`<output id="e${i}">0</output><div class="vs"><input type="range" id="eq${i}" min="-12" max="12" step="1" value="0" aria-label="${b[1]}"></div><span>${b[1]}</span><span>${b[0]}</span>`;
+  $('eq').appendChild(d);
+  d.querySelector('input').oninput=e=>{S.eq[i]=+e.target.value;$('e'+i).textContent=S.eq[i];apply();mark('مخصص')};
+});
+$('clean').onchange=e=>{S.clean=e.target.checked;apply()};
+function sync(){
+  Object.keys(F).forEach(k=>{$('s_'+k).value=S[k];$('v_'+k).textContent=F[k](S[k])});
+  S.eq.forEach((v,i)=>{$('eq'+i).value=v;$('e'+i).textContent=v});$('clean').checked=S.clean;
+}
+
+/* ---------- presets ---------- */
+const PR=[
+ ['الأصلي','بدون تغيير',{}],
+ ['صوت نقي','للكلام والبودكاست',{clean:true,eq:[-2,0,0,3,2]}],
+ ['صوت عميق','رخيم وثقيل',{rate:.82,eq:[8,4,-1,-3,-4]}],
+ ['صوت رفيع','حاد وخفيف',{rate:1.3,eq:[-6,-3,0,4,5]}],
+ ['صدى','تكرار واضح',{echo:.5,delay:.32,fb:.45}],
+ ['قاعة كبيرة','مساحة واسعة',{reverb:.6}],
+ ['مغارة','عميق وبعيد',{reverb:.85,echo:.3,delay:.5,fb:.5,eq:[4,2,0,-2,-3]}],
+ ['راديو','قديم ومحدود',{clean:true,eq:[-12,-4,7,3,-10]}],
+ ['جهير قوي','للموسيقى',{eq:[10,6,0,0,1],vol:.9}],
+ ['وضوح الصوت','أصوات أنقى',{clean:true,eq:[-3,-1,1,5,4]}],
+ ['روبوت','صوت آلي معدني',{ring:.75,rfreq:70,clean:true}],
+ ['فضائي','مركبة وفضاء',{flange:.8,ring:.3,rfreq:220,reverb:.4}],
+ ['تحت الماء','مكتوم ومتموّج',{lp:900,chorus:.7,reverb:.3,eq:[4,2,0,-3,-6]}],
+ ['هاتف قديم','ضيق ومعدني',{lp:3400,drive:.1,clean:true,eq:[-12,-6,6,2,-12]}],
+ ['غيتار كهربائي','تشويه قوي',{drive:.6,eq:[3,0,2,0,-2],vol:.8}],
+ ['كورس واسع','طبقات وعرض',{chorus:.85,reverb:.2}],
+ ['فلانجر نفّاث','حركة نفاثة',{flange:.9}],
+ ['ترمولو','اهتزاز إيقاعي',{trem:.7,tfreq:6}],
+ ['مسرح','حيّ وواسع',{reverb:.45,echo:.12,delay:.12,fb:.2,eq:[2,1,0,2,2]}],
+ ['سينمائي','ضخم ودرامي',{reverb:.7,rate:.95,eq:[8,3,-1,1,2]}],
+ ['إذاعة FM','مذيع محترف',{clean:true,eq:[5,3,1,2,1],drive:.05}],
+ ['فينيل قديم','دفء كلاسيكي',{lp:6500,drive:.25,eq:[2,2,0,-4,-8]}],
+ ['همس','ناعم وقريب',{eq:[-8,-4,0,6,8],vol:1.3,clean:true}],
+ ['شيطان','مخيف وثقيل',{rate:.6,drive:.4,reverb:.3,eq:[10,4,0,-3,-5]}],
+ ['صوت طفل','سريع ومرح',{rate:1.6,chorus:.3,eq:[-8,-2,2,4,4]}],
+ ['صدى سريع','سلاب باك',{echo:.35,delay:.12,fb:.1}],
+ ['صدى دَب','متكرر وعميق',{echo:.5,delay:.5,fb:.65,reverb:.3,eq:[3,0,0,-1,-2]}]
+];
+PR.forEach(([n,d,p])=>{
+  const b=document.createElement('button');b.className='pr';b.dataset.n=n;b.innerHTML=n+'<small>'+d+'</small>';
+  b.onclick=()=>{rebase();S=Object.assign(clone(DEF),clone(p),{fin:S.fin,fout:S.fout});sync();apply();mark(n)};
+  $('presets').appendChild(b);
+});
+function mark(n){curPreset=n;document.querySelectorAll('.pr').forEach(b=>b.classList.toggle('on',b.dataset.n===n))}
+$('reset').onclick=()=>{rebase();S=clone(DEF);sync();apply();mark('الأصلي')};
+
+/* ---------- tabs ---------- */
+const TABS=[['fx','تأثيرات','<path d="M12 3l2.4 5.6L20 11l-5.6 2.4L12 19l-2.4-5.6L4 11l5.6-2.4z"/>'],['tone','الصوت','<path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/>'],['eq','الموازن','<path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="16" r="2"/>'],['echo','الصدى','<path d="M4 12a8 8 0 018-8M8 12a4 4 0 014-4M20 12a8 8 0 01-8 8M16 12a4 4 0 01-4 4"/>'],['mod','إبداعي','<path d="M3 12c3-8 6 8 9 0s6 8 9 0"/>'],['out','حفظ','<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>']];
+TABS.forEach(([id,l,ic],i)=>{
+  const b=document.createElement('button');b.setAttribute('role','tab');b.dataset.t=id;
+  b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${l}`;
+  b.onclick=()=>tab(id);$('nav').appendChild(b);
+});
+function tab(id){
+  document.querySelectorAll('[data-p]').forEach(s=>s.hidden=s.dataset.p!==id);
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===id));
+}
+
+/* ---------- audio graph ---------- */
+const EQF=[60,230,910,3600,14000];
+function dcurve(a){const k=a*120,n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i*2/n-1;c[i]=(1+k)*x/(1+k*Math.abs(x))}return c}
+function impulse(c){const n=c.sampleRate*2.4,b=c.createBuffer(2,n,c.sampleRate);for(let k=0;k<2;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.6)}return b}
+function graph(c){
+  const F=(t,f)=>{const n=c.createBiquadFilter();n.type=t;n.frequency.value=f;return n};
+  const hp=F('highpass',10),bands=EQF.map((f,i)=>{const n=F(i==0?'lowshelf':i==4?'highshelf':'peaking',f);n.Q.value=1;return n});
+  const comp=c.createDynamicsCompressor(),bus=c.createGain(),fade=c.createGain(),out=c.createGain();
+  const dl=c.createDelay(1.5),fb=c.createGain(),eg=c.createGain(),cv=c.createConvolver(),rg=c.createGain();cv.buffer=impulse(c);
+  let n=hp;bands.forEach(b=>{n.connect(b);n=b});n.connect(comp);const ws=c.createWaveShaper(),lp=F('lowpass',20000),tr=c.createGain(),sum=c.createGain(),rd=c.createGain(),rw=c.createGain(),rs=c.createGain(),pan=c.createStereoPanner();ws.oversample='4x';
+  const osc=f=>{const o=c.createOscillator();o.frequency.value=f;o.start();return o};
+  const tl=osc(5),td=c.createGain();tl.connect(td);td.connect(tr.gain);
+  const ro=osc(60);rw.gain.value=0;ro.connect(rs);rs.connect(rw.gain);
+  const cd=c.createDelay(.1),cm=c.createGain(),cl=osc(.8),cg=c.createGain();cd.delayTime.value=.025;cl.connect(cg);cg.gain.value=.004;cg.connect(cd.delayTime);
+  const fd=c.createDelay(.1),fm=c.createGain(),ff=c.createGain(),fl=osc(.3),fg=c.createGain();fd.delayTime.value=.004;fl.connect(fg);fg.gain.value=.002;fg.connect(fd.delayTime);
+  comp.connect(ws);ws.connect(lp);lp.connect(tr);tr.connect(rd);tr.connect(rw);rd.connect(sum);rw.connect(sum);
+  sum.connect(fade);sum.connect(cd);cd.connect(cm);cm.connect(fade);sum.connect(fd);fd.connect(fm);fm.connect(fade);fd.connect(ff);ff.connect(fd);
+  fade.connect(pan);pan.connect(bus);
+  bus.connect(out);bus.connect(dl);dl.connect(eg);eg.connect(out);dl.connect(fb);fb.connect(dl);bus.connect(cv);cv.connect(rg);rg.connect(out);
+  return{input:hp,out,fade,apply(s){
+    hp.frequency.value=s.clean?90:10;comp.threshold.value=s.clean?-28:0;comp.ratio.value=s.clean?4:1;comp.knee.value=20;
+    bands.forEach((b,i)=>b.gain.value=s.eq[i]);dl.delayTime.value=s.delay;fb.gain.value=s.fb;eg.gain.value=s.echo;rg.gain.value=s.reverb*1.4;out.gain.value=s.vol*.8;
+    ws.curve=s.drive>0?dcurve(s.drive):null;lp.frequency.value=s.lp;tr.gain.value=1-s.trem/2;td.gain.value=s.trem/2;tl.frequency.value=s.tfreq;
+    rs.gain.value=s.ring;rd.gain.value=1-s.ring*.7;ro.frequency.value=s.rfreq;cm.gain.value=s.chorus*.7;fm.gain.value=s.flange*.7;ff.gain.value=s.flange*.6;pan.pan.value=s.pan;}};
+}
+function fades(c,g,t,from,to,withIn){
+  const len=(to-from)/S.rate,p=g.fade.gain;p.cancelScheduledValues(0);
+  p.setValueAtTime(withIn&&S.fin?0:1,t);
+  if(withIn&&S.fin)p.linearRampToValueAtTime(1,t+Math.min(S.fin,len));
+  if(S.fout&&len>S.fout){p.setValueAtTime(1,t+len-S.fout);p.linearRampToValueAtTime(0,t+len)}
+}
+function apply(){if(G)G.apply(S);if(src&&playing)src.playbackRate.value=S.rate}
+function ensure(){
+  if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();G=graph(ctx);G.out.connect(ctx.destination);
+    an=ctx.createAnalyser();an.fftSize=128;G.out.connect(an);apply()}
+  if(ctx.state==='suspended')ctx.resume();
+}
+let an=null;
+const dur=()=>buf?buf.duration:0,A=()=>ts*dur(),B=()=>te*dur();
+function pos(){return playing?Math.min(B(),off+(ctx.currentTime-t0)*S.rate):off}
+function rebase(){if(playing){off=pos();t0=ctx.currentTime}}
+function start(){
+  ensure();if(off<A()||off>=B()-.05)off=A();
+  src=ctx.createBufferSource();src.buffer=buf;src.playbackRate.value=S.rate;src.connect(G.input);
+  fades(ctx,G,ctx.currentTime,off,B(),Math.abs(off-A())<.05);
+  const me=src;me.onended=()=>{if(me===src&&playing){playing=false;off=A();ui()}};
+  t0=ctx.currentTime;src.start(0,off,B()-off);playing=true;ui();
+}
+function pause(){if(!playing)return;off=pos();playing=false;try{src.stop()}catch(e){}ui()}
+function seek(t){const w=playing;if(w)pause();off=Math.max(A(),Math.min(B(),t));if(w)start()}
+function ui(){$('play').innerHTML=playing?ICO.pause:ICO.play;$('play').setAttribute('aria-label',playing?'إيقاف مؤقت':'تشغيل')}
+$('play').onclick=()=>playing?pause():start();
+$('back').onclick=()=>seek(pos()-5);$('fwd').onclick=()=>seek(pos()+5);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&buf&&!/INPUT|BUTTON/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
+const tm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+/* ---------- drawing ---------- */
+function size(c){const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(c.width!==Math.round(w*d)){c.width=w*d;c.height=h*d}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return[x,w,h]}
+const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k);
+function draw(){
+  if(buf){
+    let[x,w,h]=size($('wave'));const n=peaks.length;
+    for(let i=2;i<w;i+=3){const f=i/w,p=peaks[Math.floor(f*n)]||0,bh=Math.max(3,p*h*.8);x.fillStyle=(f>=ts&&f<=te)?css('--wsel'):css('--wave');x.fillRect(i,(h-bh)/2,2,bh)}
+    const hx=[ts*w,te*w];x.fillStyle=css('--acc2');
+    hx.forEach((px,i)=>{x.fillRect(px-1.5,0,3,h);x.beginPath();x.roundRect(px-8,h/2-14,16,28,6);x.fill()});
+    const pp=pos()/dur()*w;x.fillStyle=css('--ink');x.fillRect(pp-1,0,2,h);
+    $('cur').textContent=tm(pos());$('tot').textContent=tm(dur());$('sel').textContent=(ts>0||te<1)?'المحدد '+tm(B()-A()):'';
+    [x,w,h]=size($('spec'));
+    if(an&&playing){const d=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(d);const bw=w/32;x.fillStyle=css('--acc');
+      for(let i=0;i<32;i++){const v=d[i]/255*h;x.globalAlpha=.85;x.fillRect(i*bw+1,h-v,bw-3,Math.max(2,v))}}
+  }
+  requestAnimationFrame(draw);
+}
+const W=$('wave');
+function frac(e){const r=W.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))}
+W.onpointerdown=e=>{
+  if(!buf)return;W.setPointerCapture(e.pointerId);const f=frac(e),px=W.clientWidth;
+  if(Math.abs(f-ts)*px<22&&Math.abs(f-ts)<=Math.abs(f-te))drag='s';
+  else if(Math.abs(f-te)*px<22)drag='e';else{drag='p';seek(f*dur())}
+};
+W.onpointermove=e=>{
+  if(!drag)return;const f=frac(e);
+  if(drag==='s')ts=Math.min(f,te-.01);else if(drag==='e')te=Math.max(f,ts+.01);else seek(f*dur());
+};
+W.onpointerup=()=>{if(drag==='s'||drag==='e'){if(off<A()||off>B())seek(A());else if(playing)seek(pos())}drag=null};
+
+/* ---------- load / record ---------- */
+async function loadBuf(ab,name){
+  pause();ensure();buf=await ctx.decodeAudioData(ab);
+  const d=buf.getChannelData(0),n=600,sz=Math.max(1,Math.floor(d.length/n));peaks=[];
+  for(let i=0;i<n;i++){let m=0;for(let j=0;j<sz;j+=Math.max(1,sz>>6)){const v=Math.abs(d[i*sz+j]||0);if(v>m)m=v}peaks.push(m)}
+  const mx=Math.max(...peaks,.01);peaks=peaks.map(p=>p/mx);
+  ts=0;te=1;off=0;S=clone(DEF);sync();apply();mark('الأصلي');
+  $('fname').textContent=name;$('hero').hidden=true;$('app').hidden=false;$('nav').hidden=false;$('newBtn').hidden=false;tab('fx');ui();
+}
+async function fromFile(f){
+  if(!f)return;$('hmsg').textContent='جارٍ قراءة الملف...';
+  try{await loadBuf(await f.arrayBuffer(),f.name);$('hmsg').textContent=''}
+  catch(e){$('hmsg').textContent='تعذر قراءة الملف. جرّب MP3 أو WAV أو M4A.'}
+}
+$('pick').onclick=()=>$('file').click();$('file').onchange=e=>fromFile(e.target.files[0]);
+$('newBtn').onclick=()=>{pause();$('app').hidden=true;$('nav').hidden=true;$('newBtn').hidden=true;$('hero').hidden=false;buf=null;$('file').value=''};
+const H=$('hero');['dragover','dragenter'].forEach(v=>H.addEventListener(v,e=>{e.preventDefault();H.classList.add('over')}));
+['dragleave','drop'].forEach(v=>H.addEventListener(v,e=>{e.preventDefault();H.classList.remove('over')}));
+H.addEventListener('drop',e=>fromFile(e.dataTransfer.files[0]));
+let mr=null,chunks=[];
+$('rec').onclick=async()=>{
+  if(mr){mr.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(st);chunks=[];
+    mr.ondataavailable=e=>chunks.push(e.data);
+    mr.onstop=async()=>{st.getTracks().forEach(t=>t.stop());mr=null;$('rec').textContent='تسجيل بالميكروفون';
+      try{await loadBuf(await new Blob(chunks).arrayBuffer(),'تسجيل جديد')}catch(e){$('hmsg').textContent='تعذر معالجة التسجيل.'}};
+    mr.start();$('rec').textContent='إنهاء التسجيل';$('hmsg').textContent='جارٍ التسجيل...';
+  }catch(e){$('hmsg').textContent='لم يُسمح باستخدام الميكروفون. فعّل الإذن ثم أعد المحاولة.'}
+};
+
+/* ---------- export ---------- */
+function mp3(ab,prog){
+  const sr=ab.sampleRate,enc=new lamejs.Mp3Encoder(2,sr,128),L=ab.getChannelData(0),R=ab.numberOfChannels>1?ab.getChannelData(1):L,out=[];
+  const f=a=>{const o=new Int16Array(a.length);for(let i=0;i<a.length;i++){const v=Math.max(-1,Math.min(1,a[i]));o[i]=v<0?v*32768:v*32767}return o};
+  const l=f(L),r=f(R),st=1152*20;
+  for(let i=0;i<l.length;i+=st){const b=enc.encodeBuffer(l.subarray(i,i+st),r.subarray(i,i+st));if(b.length)out.push(b);prog(i/l.length)}
+  const e=enc.flush();if(e.length)out.push(e);return new Blob(out,{type:'audio/mpeg'});
+}
+$('export').onclick=async()=>{
+  const bar=$('bar'),bi=$('bari'),m=$('exmsg');bar.hidden=false;bi.style.width='5%';m.textContent='جارٍ تطبيق التأثيرات...';
+  try{
+    if(typeof lamejs==='undefined')throw new Error('enc');
+    const dl=await claude.use('downloads');
+    const sr=buf.sampleRate,span=B()-A(),tail=(S.reverb>0||S.echo>0)?3:.2;
+    const oc=new OfflineAudioContext(2,Math.ceil((span/S.rate+tail)*sr),sr),g=graph(oc);g.apply(S);g.out.connect(oc.destination);
+    const s=oc.createBufferSource();s.buffer=buf;s.playbackRate.value=S.rate;s.connect(g.input);fades(oc,g,0,A(),B(),true);s.start(0,A(),span);
+    const r=await oc.startRendering();bi.style.width='35%';m.textContent='جارٍ ترميز MP3...';
+    await new Promise(r=>setTimeout(r,30));
+    const blob=mp3(r,p=>{bi.style.width=(35+p*60)+'%'});bi.style.width='100%';
+    const base=($('fname').textContent||'audio').replace(/\.[^.]+$/,'');
+    if(!dl){m.textContent='الحفظ المباشر غير متاح هنا. افتح الصفحة من claude.ai.';return}
+    await dl.save({filename:base+'-صدى.mp3',data:blob});m.textContent='تم تجهيز الملف.';
+  }catch(e){m.textContent=(e&&e.code==='declined')?'تم إلغاء الحفظ.':'تعذر التصدير. جرّب مقطعاً أقصر أو أعد المحاولة.'}
+};
+sync();ui();requestAnimationFrame(draw);
+</script>
+</body>
+</html>

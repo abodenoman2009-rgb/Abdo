@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f3f4f7;
+  --pan: #ffffff;
+  --pan2: #eceef3;
+  --ink: #14171f;
+  --mut: #5d6475;
+  --acc: #088261;
+  --acc2: #c4650c;
+  --on: #ffffff;
+  --line: #dfe2ea;
+  --wave: #7b8397;
+  --wsel: #088261;
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #0d1016;
+  --pan: #171b24;
+  --pan2: #202533;
+  --ink: #eef1f7;
+  --mut: #949cb0;
+  --acc: #3ee0b0;
+  --acc2: #ffb454;
+  --on: #06231a;
+  --line: #272d3c;
+  --wave: #4a5268;
+  --wsel: #3ee0b0;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-tabular {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  accent-color: var(--acc);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--acc);
+}
+
+/* Custom vertical range slider wrapper for the 5-band equalizer */
+.eq-vertical-wrap {
+  position: relative;
+  width: 44px;
+  height: 176px;
+}
+
+.eq-vertical-wrap input[type="range"] {
+  position: absolute;
+  width: 176px;
+  height: 44px;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
