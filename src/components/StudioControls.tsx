@@ -62,7 +62,7 @@ interface SliderRowProps {
   onChange: (key: NumericSettingKey, value: number) => void;
 }
 
-const SliderRow: React.FC<SliderRowProps> = ({ def, value, onChange }) => {
+const SliderRow: React.FC<SliderRowProps> = React.memo(({ def, value, onChange }) => {
   const inputId = `slider-${def.key}`;
   return (
     <div className="my-3.5 grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1">
@@ -88,7 +88,7 @@ const SliderRow: React.FC<SliderRowProps> = ({ def, value, onChange }) => {
       />
     </div>
   );
-};
+});
 
 interface StudioControlsProps {
   activeTab: TabId;
@@ -109,7 +109,7 @@ interface StudioControlsProps {
   onReset: () => void;
 }
 
-export const StudioControls: React.FC<StudioControlsProps> = ({
+export const StudioControls: React.FC<StudioControlsProps> = React.memo(({
   activeTab,
   settings,
   activePreset,
@@ -439,4 +439,4 @@ export const StudioControls: React.FC<StudioControlsProps> = ({
       </button>
     </section>
   );
-};
+});

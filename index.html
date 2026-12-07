@@ -16,9 +16,29 @@
     <meta property="og:description" content="تطبيق احترافي لتحرير الصوت ومعالجته وإضافة المؤثرات والموازن وتصدير MP3 وWAV مباشرة على جهازك." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sada-theme-preference');
+          var isDark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Tajawal:wght@400;500;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Tajawal:wght@400;500;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
     <style>
       #initial-splash {
         min-height: 100vh;
@@ -26,19 +46,17 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 14px;
+        gap: 12px;
         background: #f3f4f7;
         color: #14171f;
-        font-family: 'Tajawal', system-ui, sans-serif;
+        font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
       }
-      @media (prefers-color-scheme: dark) {
-        #initial-splash {
-          background: #0d1016;
-          color: #eef1f7;
-        }
+      html.dark #initial-splash {
+        background: #0d1016;
+        color: #eef1f7;
       }
       #initial-splash span {
-        font-size: 1.25rem;
+        font-size: 1.2rem;
         font-weight: 800;
       }
     </style>
@@ -46,7 +64,7 @@
   <body>
     <div id="root">
       <div id="initial-splash" aria-label="جارٍ تحميل ستوديو صدى">
-        <img src="/icon.svg" alt="ستوديو صدى" width="68" height="68" />
+        <img src="/icon.svg" alt="ستوديو صدى" width="60" height="60" />
         <span>ستوديو صدى</span>
       </div>
     </div>

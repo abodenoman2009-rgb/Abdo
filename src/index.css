@@ -54,6 +54,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+button,
+[role="button"],
+[role="tab"],
+a,
+input[type="range"] {
+  touch-action: manipulation;
+}
+
 input[type="range"] {
   accent-color: var(--acc);
 }

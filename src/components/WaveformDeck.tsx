@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { clampTrimEnd, clampTrimStart, formatTime } from '../audio/math';
 
@@ -17,7 +17,28 @@ interface WaveformDeckProps {
   onSkip: (deltaSec: number) => void;
 }
 
-export const WaveformDeck: React.FC<WaveformDeckProps> = ({
+interface ThemePalette {
+  sel: string;
+  wave: string;
+  handle: string;
+  ink: string;
+  acc: string;
+  line: string;
+}
+
+function readThemePalette(): ThemePalette {
+  const styles = getComputedStyle(document.documentElement);
+  return {
+    sel: styles.getPropertyValue('--wsel').trim() || '#088261',
+    wave: styles.getPropertyValue('--wave').trim() || '#7b8397',
+    handle: styles.getPropertyValue('--acc2').trim() || '#c4650c',
+    ink: styles.getPropertyValue('--ink').trim() || '#14171f',
+    acc: styles.getPropertyValue('--acc').trim() || '#088261',
+    line: styles.getPropertyValue('--line').trim() || '#dfe2ea',
+  };
+}
+
+export const WaveformDeck: React.FC<WaveformDeckProps> = React.memo(({
   fileName,
   duration,
   peaks,
@@ -35,6 +56,9 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
   const specCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const curTimeRef = useRef<HTMLSpanElement | null>(null);
   const dragModeRef = useRef<'start' | 'end' | 'seek' | null>(null);
+  const freqDataRef = useRef<Uint8Array<ArrayBuffer>>(new Uint8Array(128));
+  const paletteRef = useRef<ThemePalette | null>(null);
+
   const trimRef = useRef({ trimStart, trimEnd });
   trimRef.current = { trimStart, trimEnd };
 
@@ -53,9 +77,21 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
   const getPosRef = useRef(getPlaybackPosition);
   getPosRef.current = getPlaybackPosition;
 
-  useEffect(() => {
-    let rafId = 0;
-    let freqData = new Uint8Array(128);
+  const drawFrame = useCallback(() => {
+    const waveCanvas = waveCanvasRef.current;
+    const specCanvas = specCanvasRef.current;
+    const dur = durationRef.current;
+    const curPos = getPosRef.current();
+    const { trimStart: ts, trimEnd: te } = trimRef.current;
+
+    if (!paletteRef.current) {
+      paletteRef.current = readThemePalette();
+    }
+    const pal = paletteRef.current;
+
+    if (curTimeRef.current) {
+      curTimeRef.current.textContent = formatTime(curPos);
+    }
 
     const prepareCanvas = (canvas: HTMLCanvasElement) => {
       const w = canvas.clientWidth;
@@ -75,107 +111,114 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
       return { ctx, w, h };
     };
 
-    const readVar = (name: string) =>
-      getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (waveCanvas && dur > 0) {
+      const prepared = prepareCanvas(waveCanvas);
+      if (prepared) {
+        const { ctx, w, h } = prepared;
+        const pk = peaksRef.current;
+        const n = pk.length;
 
-    const renderFrame = () => {
-      const waveCanvas = waveCanvasRef.current;
-      const specCanvas = specCanvasRef.current;
-      const dur = durationRef.current;
-      const curPos = getPosRef.current();
-      const { trimStart: ts, trimEnd: te } = trimRef.current;
+        ctx.fillStyle = pal.sel;
+        ctx.globalAlpha = 0.08;
+        ctx.fillRect(ts * w, 0, (te - ts) * w, h);
+        ctx.globalAlpha = 1;
 
-      if (curTimeRef.current) {
-        curTimeRef.current.textContent = formatTime(curPos);
+        for (let i = 2; i < w; i += 3) {
+          const frac = i / w;
+          const peak = pk[Math.floor(frac * n)] ?? 0;
+          const barH = Math.max(3, peak * h * 0.8);
+          ctx.fillStyle = frac >= ts && frac <= te ? pal.sel : pal.wave;
+          ctx.fillRect(i, (h - barH) / 2, 2, barH);
+        }
+
+        ctx.fillStyle = pal.handle;
+        [ts * w, te * w].forEach((px) => {
+          ctx.fillRect(px - 1.5, 0, 3, h);
+          ctx.beginPath();
+          ctx.roundRect(px - 8, h / 2 - 14, 16, 28, 6);
+          ctx.fill();
+        });
+
+        const pp = Math.max(0, Math.min(1, curPos / dur)) * w;
+        ctx.fillStyle = pal.ink;
+        ctx.fillRect(pp - 1, 0, 2, h);
       }
+    }
 
-      if (waveCanvas && dur > 0) {
-        const prepared = prepareCanvas(waveCanvas);
-        if (prepared) {
-          const { ctx, w, h } = prepared;
-          const pk = peaksRef.current;
-          const n = pk.length;
-          const selColor = readVar('--wsel') || '#088261';
-          const waveColor = readVar('--wave') || '#7b8397';
-          const handleColor = readVar('--acc2') || '#c4650c';
-          const inkColor = readVar('--ink') || '#14171f';
+    if (specCanvas) {
+      const prepared = prepareCanvas(specCanvas);
+      if (prepared) {
+        const { ctx, w, h } = prepared;
+        const activeAnalyser = analyserRef.current;
 
-          // Subtle shaded trim window
-          ctx.fillStyle = selColor;
-          ctx.globalAlpha = 0.08;
-          ctx.fillRect(ts * w, 0, (te - ts) * w, h);
+        if (activeAnalyser && playingRef.current) {
+          if (freqDataRef.current.length !== activeAnalyser.frequencyBinCount) {
+            freqDataRef.current = new Uint8Array(new ArrayBuffer(activeAnalyser.frequencyBinCount));
+          }
+          const freqData = freqDataRef.current;
+          activeAnalyser.getByteFrequencyData(freqData);
+          const bars = 32;
+          const bw = w / bars;
+          const maxBin = Math.max(bars, Math.floor(freqData.length * 0.65));
+          ctx.fillStyle = pal.acc;
+          ctx.globalAlpha = 0.85;
+          for (let i = 0; i < bars; i++) {
+            const binIdx = Math.min(
+              freqData.length - 1,
+              Math.floor(Math.pow(i / bars, 1.35) * maxBin),
+            );
+            const barH = (freqData[binIdx] / 255) * h;
+            ctx.fillRect(i * bw + 1, h - Math.max(2, barH), Math.max(2, bw - 3), Math.max(2, barH));
+          }
           ctx.globalAlpha = 1;
-
-          for (let i = 2; i < w; i += 3) {
-            const frac = i / w;
-            const peak = pk[Math.floor(frac * n)] ?? 0;
-            const barH = Math.max(3, peak * h * 0.8);
-            ctx.fillStyle = frac >= ts && frac <= te ? selColor : waveColor;
-            ctx.fillRect(i, (h - barH) / 2, 2, barH);
-          }
-
-          // Trim handles
-          ctx.fillStyle = handleColor;
-          [ts * w, te * w].forEach((px) => {
-            ctx.fillRect(px - 1.5, 0, 3, h);
-            ctx.beginPath();
-            ctx.roundRect(px - 8, h / 2 - 14, 16, 28, 6);
-            ctx.fill();
-          });
-
-          // Playhead
-          const pp = Math.max(0, Math.min(1, curPos / dur)) * w;
-          ctx.fillStyle = inkColor;
-          ctx.fillRect(pp - 1, 0, 2, h);
-        }
-      }
-
-      if (specCanvas) {
-        const prepared = prepareCanvas(specCanvas);
-        if (prepared) {
-          const { ctx, w, h } = prepared;
-          const activeAnalyser = analyserRef.current;
-          const accColor = readVar('--acc') || '#088261';
-          const lineColor = readVar('--line') || '#dfe2ea';
-
-          if (activeAnalyser && playingRef.current) {
-            if (freqData.length !== activeAnalyser.frequencyBinCount) {
-              freqData = new Uint8Array(activeAnalyser.frequencyBinCount);
-            }
-            activeAnalyser.getByteFrequencyData(freqData);
-            const bars = 32;
-            const bw = w / bars;
-            const maxBin = Math.max(bars, Math.floor(freqData.length * 0.65));
-            ctx.fillStyle = accColor;
-            ctx.globalAlpha = 0.85;
-            for (let i = 0; i < bars; i++) {
-              // Logarithmic index spread so low & mid-high harmonics fill the visualizer
-              const binIdx = Math.min(
-                freqData.length - 1,
-                Math.floor(Math.pow(i / bars, 1.35) * maxBin),
-              );
-              const barH = (freqData[binIdx] / 255) * h;
-              ctx.fillRect(i * bw + 1, h - Math.max(2, barH), Math.max(2, bw - 3), Math.max(2, barH));
-            }
-            ctx.globalAlpha = 1;
-          } else {
-            // Quiet baseline bars when paused
-            const bars = 32;
-            const bw = w / bars;
-            ctx.fillStyle = lineColor;
-            for (let i = 0; i < bars; i++) {
-              ctx.fillRect(i * bw + 1, h - 2, Math.max(2, bw - 3), 2);
-            }
+        } else {
+          const bars = 32;
+          const bw = w / bars;
+          ctx.fillStyle = pal.line;
+          for (let i = 0; i < bars; i++) {
+            ctx.fillRect(i * bw + 1, h - 2, Math.max(2, bw - 3), 2);
           }
         }
       }
-
-      rafId = requestAnimationFrame(renderFrame);
-    };
-
-    rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
+    }
   }, []);
+
+  // Watch theme changes and viewport resize to redraw cleanly on demand
+  useEffect(() => {
+    paletteRef.current = readThemePalette();
+    drawFrame();
+
+    const observer = new MutationObserver(() => {
+      paletteRef.current = readThemePalette();
+      drawFrame();
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+    const onResize = () => drawFrame();
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [drawFrame]);
+
+  // Redraw whenever track data or trim handles change
+  useEffect(() => {
+    drawFrame();
+  }, [drawFrame, duration, peaks, trimStart, trimEnd, playing]);
+
+  // Run 60fps animation loop ONLY while playing (0% idle CPU when paused)
+  useEffect(() => {
+    if (!playing) return;
+    let rafId = 0;
+    const tick = () => {
+      drawFrame();
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, drawFrame]);
 
   const getPointerFraction = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = waveCanvasRef.current;
@@ -200,6 +243,7 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
     } else {
       dragModeRef.current = 'seek';
       onSeek(f * duration);
+      requestAnimationFrame(drawFrame);
     }
   };
 
@@ -213,6 +257,7 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
       onTrimChange(trimStart, clampTrimEnd(f, trimStart), false);
     } else {
       onSeek(f * duration);
+      requestAnimationFrame(drawFrame);
     }
   };
 
@@ -281,7 +326,10 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
       <div className="mt-3 flex items-center justify-center gap-3.5" dir="ltr">
         <button
           type="button"
-          onClick={() => onSkip(-5)}
+          onClick={() => {
+            onSkip(-5);
+            requestAnimationFrame(drawFrame);
+          }}
           aria-label="رجوع 5 ثوانٍ"
           className="grid h-12 w-12 place-items-center rounded-full bg-[var(--pan2)] text-[var(--ink)] transition-transform duration-150 hover:opacity-90 active:scale-95 focus-visible:outline-3 focus-visible:outline-[var(--acc2)] focus-visible:outline-offset-2"
         >
@@ -300,7 +348,10 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
 
         <button
           type="button"
-          onClick={() => onSkip(5)}
+          onClick={() => {
+            onSkip(5);
+            requestAnimationFrame(drawFrame);
+          }}
           aria-label="تقديم 5 ثوانٍ"
           className="grid h-12 w-12 place-items-center rounded-full bg-[var(--pan2)] text-[var(--ink)] transition-transform duration-150 hover:opacity-90 active:scale-95 focus-visible:outline-3 focus-visible:outline-[var(--acc2)] focus-visible:outline-offset-2"
         >
@@ -309,4 +360,4 @@ export const WaveformDeck: React.FC<WaveformDeckProps> = ({
       </div>
     </section>
   );
-};
+});

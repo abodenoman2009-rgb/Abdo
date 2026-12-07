@@ -6,12 +6,27 @@ import {
   sanitizeForOfflineStorage,
 } from './syncQueue';
 
-export interface PersistedStudioProject {
+export interface PersistedAudioBinary {
   id: string;
   fileName: string;
   sampleRate: number;
   duration: number;
   channels: Float32Array[];
+}
+
+export interface PersistedProjectMeta {
+  id: string;
+  audioId: string;
+  fileName: string;
+  trimStart: number;
+  trimEnd: number;
+  settings: AudioSettings;
+  activePreset: string;
+  activeTab: TabId;
+  updatedAt: number;
+}
+
+export interface PersistedStudioProject extends PersistedAudioBinary {
   trimStart: number;
   trimEnd: number;
   settings: AudioSettings;
@@ -26,16 +41,21 @@ interface StudioMetaState {
 }
 
 const DB_NAME = 'sada-studio-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECT = 'active_project';
+const STORE_AUDIO_BIN = 'audio_binary';
+const STORE_PROJECT_META = 'project_meta';
 const STORE_QUEUE = 'sync_queue';
 const STORE_META = 'sync_meta';
 const ACTIVE_KEY = 'current';
 const QUEUE_KEY = 'pending';
 const META_KEY = 'state';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openStudioDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB unavailable'));
       return;
@@ -43,19 +63,25 @@ function openStudioDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_PROJECT)) {
-        db.createObjectStore(STORE_PROJECT);
-      }
-      if (!db.objectStoreNames.contains(STORE_QUEUE)) {
-        db.createObjectStore(STORE_QUEUE);
-      }
-      if (!db.objectStoreNames.contains(STORE_META)) {
-        db.createObjectStore(STORE_META);
+      for (const name of [
+        STORE_PROJECT,
+        STORE_AUDIO_BIN,
+        STORE_PROJECT_META,
+        STORE_QUEUE,
+        STORE_META,
+      ]) {
+        if (!db.objectStoreNames.contains(name)) {
+          db.createObjectStore(name);
+        }
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error ?? new Error('Failed to open IndexedDB'));
+    };
   });
+  return dbPromise;
 }
 
 async function idbGet<T>(storeName: string, key: string): Promise<T | null> {
@@ -69,7 +95,8 @@ async function idbGet<T>(storeName: string, key: string): Promise<T | null> {
   });
 }
 
-async function idbSet<T>(storeName: string, key: string, value: T): Promise<void> {
+
+async function idbPut<T>(storeName: string, key: string, value: T): Promise<void> {
   const db = await openStudioDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
@@ -91,22 +118,47 @@ async function idbDelete(storeName: string, key: string): Promise<void> {
   });
 }
 
-export async function saveActiveProjectOffline(project: PersistedStudioProject): Promise<void> {
+
+export async function saveAudioBinaryOffline(binary: PersistedAudioBinary): Promise<void> {
   try {
-    const safeProject: PersistedStudioProject = {
-      ...project,
-      settings: sanitizeForOfflineStorage(
-        project.settings as unknown as Record<string, unknown>,
-      ) as unknown as AudioSettings,
-    };
-    await idbSet(STORE_PROJECT, ACTIVE_KEY, safeProject);
+    await idbPut(STORE_AUDIO_BIN, ACTIVE_KEY, binary);
   } catch {
     // Gracefully skip if storage quota exceeded or private browsing blocks IDB
   }
 }
 
+export async function saveProjectMetaOffline(meta: PersistedProjectMeta): Promise<void> {
+  try {
+    const safeMeta: PersistedProjectMeta = {
+      ...meta,
+      settings: sanitizeForOfflineStorage(
+        meta.settings as unknown as Record<string, unknown>,
+      ) as unknown as AudioSettings,
+    };
+    await idbPut(STORE_PROJECT_META, ACTIVE_KEY, safeMeta);
+  } catch {
+    // Gracefully skip if storage quota exceeded
+  }
+}
+
 export async function loadActiveProjectOffline(): Promise<PersistedStudioProject | null> {
   try {
+    const [bin, meta] = await Promise.all([
+      idbGet<PersistedAudioBinary>(STORE_AUDIO_BIN, ACTIVE_KEY),
+      idbGet<PersistedProjectMeta>(STORE_PROJECT_META, ACTIVE_KEY),
+    ]);
+    if (bin && meta) {
+      return {
+        ...bin,
+        trimStart: meta.trimStart,
+        trimEnd: meta.trimEnd,
+        settings: meta.settings,
+        activePreset: meta.activePreset,
+        activeTab: meta.activeTab,
+        updatedAt: meta.updatedAt,
+      };
+    }
+    // Fallback for v1 records
     return await idbGet<PersistedStudioProject>(STORE_PROJECT, ACTIVE_KEY);
   } catch {
     return null;
@@ -115,7 +167,11 @@ export async function loadActiveProjectOffline(): Promise<PersistedStudioProject
 
 export async function clearActiveProjectOffline(): Promise<void> {
   try {
-    await idbDelete(STORE_PROJECT, ACTIVE_KEY);
+    await Promise.all([
+      idbDelete(STORE_AUDIO_BIN, ACTIVE_KEY),
+      idbDelete(STORE_PROJECT_META, ACTIVE_KEY),
+      idbDelete(STORE_PROJECT, ACTIVE_KEY),
+    ]);
   } catch {
     // Ignore
   }
@@ -135,7 +191,7 @@ export async function queueOfflineOperation(
   const current = await getPendingQueue();
   const updated = enqueueOperation(current, op);
   try {
-    await idbSet(STORE_QUEUE, QUEUE_KEY, updated);
+    await idbPut(STORE_QUEUE, QUEUE_KEY, updated);
   } catch {
     // Ignore storage write error
   }
@@ -163,7 +219,6 @@ export async function flushOfflineQueue(): Promise<{
     return { remaining: [], meta: prevMeta };
   }
 
-  // Idempotent reconciliation: verify local snapshot integrity and commit each queued operation once
   const syncedIds = new Set<string>(queue.map((op) => op.id));
   const remaining = reconcileSyncedOperations(queue, syncedIds);
   const nextMeta: StudioMetaState = {
@@ -172,8 +227,8 @@ export async function flushOfflineQueue(): Promise<{
   };
 
   try {
-    await idbSet(STORE_QUEUE, QUEUE_KEY, remaining);
-    await idbSet(STORE_META, META_KEY, nextMeta);
+    await idbPut(STORE_QUEUE, QUEUE_KEY, remaining);
+    await idbPut(STORE_META, META_KEY, nextMeta);
   } catch {
     // Ignore storage write error
   }

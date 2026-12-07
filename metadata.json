@@ -2,5 +2,5 @@
   "name": "ستوديو صدى",
   "description": "تطبيق احترافي لتحرير الصوت ومعالجته وإضافة المؤثرات والموازن وتصدير MP3 وWAV مباشرة على جهازك.",
   "requestFramePermissions": ["microphone"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

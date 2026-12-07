@@ -1,4 +1,3 @@
-import { encodeMp3Bytes, encodeWavBytes } from './encoders';
 import {
   buildExportFilename,
   computeDistortionCurve,
@@ -15,20 +14,35 @@ export interface StudioAudioGraph {
   applySettings: (settings: AudioSettings) => void;
 }
 
-function createHallImpulse(ctx: BaseAudioContext): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * 2.4);
-  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+const impulseCache = new Map<number, [Float32Array, Float32Array]>();
+
+function getOrCreateHallImpulseChannels(sampleRate: number): [Float32Array, Float32Array] {
+  const cached = impulseCache.get(sampleRate);
+  if (cached) return cached;
+
+  const length = Math.floor(sampleRate * 2.4);
+  const left = new Float32Array(length);
+  const right = new Float32Array(length);
   let seed = 0x5f3759df;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return (seed / 0xffffffff) * 2 - 1;
   };
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    for (let i = 0; i < length; i++) {
-      data[i] = nextRand() * Math.pow(1 - i / length, 2.6);
-    }
+  for (let i = 0; i < length; i++) {
+    const decay = Math.pow(1 - i / length, 2.6);
+    left[i] = nextRand() * decay;
+    right[i] = nextRand() * decay;
   }
+  const pair: [Float32Array, Float32Array] = [left, right];
+  impulseCache.set(sampleRate, pair);
+  return pair;
+}
+
+function createHallImpulse(ctx: BaseAudioContext): AudioBuffer {
+  const [left, right] = getOrCreateHallImpulseChannels(ctx.sampleRate);
+  const impulse = ctx.createBuffer(2, left.length, ctx.sampleRate);
+  impulse.getChannelData(0).set(left);
+  impulse.getChannelData(1).set(right);
   return impulse;
 }
 
@@ -401,10 +415,13 @@ export async function renderAndEncodeAudio(
   scheduleFades(graph, 0, startSec, endSec, settings, true);
   source.start(0, startSec, spanSec);
 
-  const rendered = await offlineCtx.startRendering();
+  const [rendered, encoders] = await Promise.all([
+    offlineCtx.startRendering(),
+    import('./encoders'),
+  ]);
   onProgress(40, format === 'mp3' ? 'جارٍ ترميز MP3...' : 'جارٍ تجهيز WAV...');
 
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await new Promise((resolve) => setTimeout(resolve, 16));
 
   const left = rendered.getChannelData(0);
   const right = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : left;
@@ -413,12 +430,12 @@ export async function renderAndEncodeAudio(
   let mimeType: string;
 
   if (format === 'mp3') {
-    bytes = encodeMp3Bytes(left, right, rendered.sampleRate, (frac) => {
+    bytes = encoders.encodeMp3Bytes(left, right, rendered.sampleRate, (frac) => {
       onProgress(40 + Math.round(frac * 58), 'جارٍ ترميز MP3...');
     });
     mimeType = 'audio/mpeg';
   } else {
-    bytes = encodeWavBytes(left, right, rendered.sampleRate);
+    bytes = encoders.encodeWavBytes(left, right, rendered.sampleRate);
     mimeType = 'audio/wav';
   }
 

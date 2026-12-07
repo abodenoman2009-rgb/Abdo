@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Download,
@@ -30,17 +30,23 @@ import {
 import { ConnectivityStatus } from './components/ConnectivityStatus';
 import { ImportHero } from './components/ImportHero';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { StudioControls } from './components/StudioControls';
-import { WaveformDeck } from './components/WaveformDeck';
 import {
   clearActiveProjectOffline,
   flushOfflineQueue,
   getPendingQueue,
   loadActiveProjectOffline,
   queueOfflineOperation,
-  saveActiveProjectOffline,
+  saveAudioBinaryOffline,
+  saveProjectMetaOffline,
 } from './pwa/offlineStore';
 import { useOnlineStatus } from './pwa/useOnlineStatus';
+
+const WaveformDeck = React.lazy(() =>
+  import('./components/WaveformDeck').then((m) => ({ default: m.WaveformDeck })),
+);
+const StudioControls = React.lazy(() =>
+  import('./components/StudioControls').then((m) => ({ default: m.StudioControls })),
+);
 
 const TABS: ReadonlyArray<{ id: TabId; label: string; Icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'fx', label: 'تأثيرات', Icon: Sparkles },
@@ -53,17 +59,17 @@ const TABS: ReadonlyArray<{ id: TabId; label: string; Icon: React.ComponentType<
 
 const THEME_STORAGE_KEY = 'sada-theme-preference';
 
+const StudioSkeleton: React.FC = () => (
+  <div className="rounded-[18px] border border-[var(--line)] bg-[var(--pan)] p-4">
+    <div className="h-5 w-36 rounded bg-[var(--pan2)]" />
+    <div className="mt-3 h-28 w-full rounded-xl bg-[var(--pan2)]" />
+  </div>
+);
+
 export default function App() {
   const [dark, setDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark') return true;
-      if (saved === 'light') return false;
-    } catch {
-      // Ignore storage access errors
-    }
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    return document.documentElement.classList.contains('dark');
   });
 
   const isOnline = useOnlineStatus();
@@ -98,6 +104,7 @@ export default function App() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
   const bufferRef = useRef<AudioBuffer | null>(null);
+  const audioIdRef = useRef<string>('');
   const settingsRef = useRef<AudioSettings>(settings);
   const playingRef = useRef(false);
   const offsetRef = useRef(0);
@@ -112,6 +119,24 @@ export default function App() {
   settingsRef.current = settings;
   playingRef.current = playing;
   trimRef.current = { trimStart, trimEnd };
+
+  // Prefetch studio UI chunks during idle time after fast first paint
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const prefetch = () => {
+      void import('./components/WaveformDeck');
+      void import('./components/StudioControls');
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(prefetch, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 300);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -248,13 +273,18 @@ export default function App() {
   );
 
   const loadDecodedBuffer = useCallback(
-    (decoded: AudioBuffer, name: string, initialOpts?: {
-      trimStart?: number;
-      trimEnd?: number;
-      settings?: AudioSettings;
-      activePreset?: string;
-      activeTab?: TabId;
-    }) => {
+    (
+      decoded: AudioBuffer,
+      name: string,
+      initialOpts?: {
+        trimStart?: number;
+        trimEnd?: number;
+        settings?: AudioSettings;
+        activePreset?: string;
+        activeTab?: TabId;
+        skipBinaryPersist?: boolean;
+      },
+    ) => {
       pausePlayback();
       const computedPeaks = computeWaveformPeaks(decoded.getChannelData(0), 600);
       const nextSettings = initialOpts?.settings
@@ -262,6 +292,8 @@ export default function App() {
         : cloneSettings(DEFAULT_SETTINGS);
       const nextTrimStart = initialOpts?.trimStart ?? 0;
       const nextTrimEnd = initialOpts?.trimEnd ?? 1;
+      const nextAudioId = `${name}:${decoded.duration.toFixed(3)}:${decoded.sampleRate}`;
+      audioIdRef.current = nextAudioId;
 
       offsetRef.current = nextTrimStart * decoded.duration;
       trimRef.current = { trimStart: nextTrimStart, trimEnd: nextTrimEnd };
@@ -282,6 +314,21 @@ export default function App() {
         if (prev?.url) URL.revokeObjectURL(prev.url);
         return null;
       });
+
+      // Persist heavy PCM audio binary ONLY once on load (never on slider changes)
+      if (!initialOpts?.skipBinaryPersist) {
+        const channels: Float32Array[] = [];
+        for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+          channels.push(new Float32Array(decoded.getChannelData(ch)));
+        }
+        void saveAudioBinaryOffline({
+          id: nextAudioId,
+          fileName: name,
+          sampleRate: decoded.sampleRate,
+          duration: decoded.duration,
+          channels,
+        });
+      }
     },
     [pausePlayback],
   );
@@ -295,7 +342,6 @@ export default function App() {
     loadDecodedBuffer(demoBuf, 'عينة ستوديو صدى.wav');
   }, [loadDecodedBuffer]);
 
-  // Restore offline saved project & pending sync count on mount
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
@@ -305,10 +351,11 @@ export default function App() {
     }
 
     (async () => {
-      const pending = await getPendingQueue();
+      const [pending, saved] = await Promise.all([
+        getPendingQueue(),
+        loadActiveProjectOffline(),
+      ]);
       if (!cancelled) setPendingSyncCount(pending.length);
-
-      const saved = await loadActiveProjectOffline();
       if (!saved || cancelled || saved.channels.length === 0) return;
 
       try {
@@ -326,6 +373,7 @@ export default function App() {
             settings: saved.settings,
             activePreset: saved.activePreset,
             activeTab: saved.activeTab,
+            skipBinaryPersist: true,
           });
           setRestoredFromCache(true);
         }
@@ -339,21 +387,15 @@ export default function App() {
     };
   }, [handleLoadDemo, loadDecodedBuffer]);
 
-  // Persist active project to IndexedDB & queue offline sync operation if offline
+  // Persist ONLY tiny JSON metadata on settings/trim/preset/tab edits (zero PCM cloning!)
   useEffect(() => {
     if (!audioBuffer) return;
     const timer = window.setTimeout(() => {
-      const channels: Float32Array[] = [];
-      for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
-        channels.push(new Float32Array(audioBuffer.getChannelData(ch)));
-      }
       const updatedAt = Date.now();
-      void saveActiveProjectOffline({
+      void saveProjectMetaOffline({
         id: 'current',
+        audioId: audioIdRef.current,
         fileName,
-        sampleRate: audioBuffer.sampleRate,
-        duration: audioBuffer.duration,
-        channels,
         trimStart,
         trimEnd,
         settings,
@@ -377,12 +419,11 @@ export default function App() {
           createdAt: updatedAt,
         }).then((q) => setPendingSyncCount(q.length));
       }
-    }, 250);
+    }, 200);
 
     return () => window.clearTimeout(timer);
   }, [audioBuffer, fileName, trimStart, trimEnd, settings, activePreset, activeTab]);
 
-  // Automatic sync when connectivity returns
   const handleManualSync = useCallback(async () => {
     const { remaining } = await flushOfflineQueue();
     setPendingSyncCount(remaining.length);
@@ -398,23 +439,26 @@ export default function App() {
     }
   }, [isOnline, handleManualSync]);
 
-  const handleFileSelected = async (file: File) => {
-    setHeroMessage('جارٍ قراءة الملف...');
-    setHeroError(false);
-    setRestoredFromCache(false);
-    try {
-      const ctx = ensureAudioContext();
-      const arrayBuf = await file.arrayBuffer();
-      const decoded = await ctx.decodeAudioData(arrayBuf);
-      setHeroMessage('');
-      loadDecodedBuffer(decoded, file.name);
-    } catch {
-      setHeroMessage('تعذر قراءة الملف. جرّب MP3 أو WAV أو M4A.');
-      setHeroError(true);
-    }
-  };
+  const handleFileSelected = useCallback(
+    async (file: File) => {
+      setHeroMessage('جارٍ قراءة الملف...');
+      setHeroError(false);
+      setRestoredFromCache(false);
+      try {
+        const ctx = ensureAudioContext();
+        const arrayBuf = await file.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arrayBuf);
+        setHeroMessage('');
+        loadDecodedBuffer(decoded, file.name);
+      } catch {
+        setHeroMessage('تعذر قراءة الملف. جرّب MP3 أو WAV أو M4A.');
+        setHeroError(true);
+      }
+    },
+    [ensureAudioContext, loadDecodedBuffer],
+  );
 
-  const handleToggleRecord = async () => {
+  const handleToggleRecord = useCallback(async () => {
     if (mediaRecorderRef.current) {
       mediaRecorderRef.current.stop();
       return;
@@ -464,7 +508,7 @@ export default function App() {
       setHeroMessage('لم يُسمح باستخدام الميكروفون. فعّل الإذن ثم أعد المحاولة.');
       setHeroError(true);
     }
-  };
+  }, [ensureAudioContext, loadDecodedBuffer]);
 
   const updateSettings = useCallback(
     (updater: (prev: AudioSettings) => AudioSettings, presetLabel?: string) => {
@@ -485,54 +529,72 @@ export default function App() {
     [rebasePlayback],
   );
 
-  const handleSelectPreset = (preset: PresetDefinition) => {
-    updateSettings(
-      (prev) => applyPreset(preset, { fin: prev.fin, fout: prev.fout }),
-      preset.name,
-    );
-  };
+  const handleSelectPreset = useCallback(
+    (preset: PresetDefinition) => {
+      updateSettings(
+        (prev) => applyPreset(preset, { fin: prev.fin, fout: prev.fout }),
+        preset.name,
+      );
+    },
+    [updateSettings],
+  );
 
-  const handleChangeSetting = (key: NumericSettingKey, value: number) => {
-    updateSettings((prev) => ({ ...prev, [key]: value }));
-  };
+  const handleChangeSetting = useCallback(
+    (key: NumericSettingKey, value: number) => {
+      updateSettings((prev) => ({ ...prev, [key]: value }));
+    },
+    [updateSettings],
+  );
 
-  const handleChangeClean = (clean: boolean) => {
-    updateSettings((prev) => ({ ...prev, clean }));
-  };
+  const handleChangeClean = useCallback(
+    (clean: boolean) => {
+      updateSettings((prev) => ({ ...prev, clean }));
+    },
+    [updateSettings],
+  );
 
-  const handleChangeLimiter = (limiter: boolean) => {
-    updateSettings((prev) => ({ ...prev, limiter }));
-  };
+  const handleChangeLimiter = useCallback(
+    (limiter: boolean) => {
+      updateSettings((prev) => ({ ...prev, limiter }));
+    },
+    [updateSettings],
+  );
 
-  const handleChangeEq = (bandIdx: number, gainDb: number) => {
-    updateSettings((prev) => {
-      const nextEq = [...prev.eq] as EqBands;
-      nextEq[bandIdx] = gainDb;
-      return { ...prev, eq: nextEq };
-    }, 'مخصص');
-  };
+  const handleChangeEq = useCallback(
+    (bandIdx: number, gainDb: number) => {
+      updateSettings((prev) => {
+        const nextEq = [...prev.eq] as EqBands;
+        nextEq[bandIdx] = gainDb;
+        return { ...prev, eq: nextEq };
+      }, 'مخصص');
+    },
+    [updateSettings],
+  );
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     updateSettings(() => cloneSettings(DEFAULT_SETTINGS), 'الأصلي');
-  };
+  }, [updateSettings]);
 
-  const handleTrimChange = (nextStart: number, nextEnd: number, commit = false) => {
-    setTrimStart(nextStart);
-    setTrimEnd(nextEnd);
-    trimRef.current = { trimStart: nextStart, trimEnd: nextEnd };
-    if (commit && bufferRef.current) {
-      const a = nextStart * bufferRef.current.duration;
-      const b = nextEnd * bufferRef.current.duration;
-      const cur = getPlaybackPosition();
-      if (cur < a || cur > b) {
-        seekTo(a);
-      } else if (playingRef.current) {
-        seekTo(cur);
+  const handleTrimChange = useCallback(
+    (nextStart: number, nextEnd: number, commit = false) => {
+      setTrimStart(nextStart);
+      setTrimEnd(nextEnd);
+      trimRef.current = { trimStart: nextStart, trimEnd: nextEnd };
+      if (commit && bufferRef.current) {
+        const a = nextStart * bufferRef.current.duration;
+        const b = nextEnd * bufferRef.current.duration;
+        const cur = getPlaybackPosition();
+        if (cur < a || cur > b) {
+          seekTo(a);
+        } else if (playingRef.current) {
+          seekTo(cur);
+        }
       }
-    }
-  };
+    },
+    [getPlaybackPosition, seekTo],
+  );
 
-  const handleExport = async () => {
+  const handleExport = useCallback(async () => {
     if (!audioBuffer || exporting) return;
     setExporting(true);
     setExportProgress(5);
@@ -581,9 +643,9 @@ export default function App() {
     } finally {
       setExporting(false);
     }
-  };
+  }, [activePreset, audioBuffer, exportFormat, exporting, fileName, settings, trimEnd, trimStart]);
 
-  const handleNewFile = () => {
+  const handleNewFile = useCallback(() => {
     pausePlayback();
     setAudioBuffer(null);
     setFileName('');
@@ -592,7 +654,19 @@ export default function App() {
     setHeroError(false);
     setRestoredFromCache(false);
     void clearActiveProjectOffline();
-  };
+  }, [pausePlayback]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (playingRef.current) pausePlayback();
+    else startPlayback();
+  }, [pausePlayback, startPlayback]);
+
+  const handleSkip = useCallback(
+    (delta: number) => {
+      seekTo(getPlaybackPosition() + delta);
+    },
+    [getPlaybackPosition, seekTo],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -600,14 +674,13 @@ export default function App() {
         const tag = (e.target as HTMLElement | null)?.tagName ?? '';
         if (!/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(tag)) {
           e.preventDefault();
-          if (playingRef.current) pausePlayback();
-          else startPlayback();
+          handleTogglePlay();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pausePlayback, startPlayback]);
+  }, [handleTogglePlay]);
 
   return (
     <div
@@ -615,7 +688,6 @@ export default function App() {
       data-state={audioBuffer ? (playing ? 'playing' : 'ready') : 'empty'}
       data-online={isOnline ? 'online' : 'offline'}
     >
-      {/* Top Bar */}
       <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
@@ -687,20 +759,22 @@ export default function App() {
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
             <div className="lg:sticky lg:top-20 lg:col-span-5">
-              <WaveformDeck
-                fileName={fileName}
-                duration={audioBuffer.duration}
-                peaks={peaks}
-                trimStart={trimStart}
-                trimEnd={trimEnd}
-                playing={playing}
-                getPlaybackPosition={getPlaybackPosition}
-                analyser={analyserRef.current}
-                onTrimChange={handleTrimChange}
-                onSeek={seekTo}
-                onTogglePlay={() => (playing ? pausePlayback() : startPlayback())}
-                onSkip={(delta) => seekTo(getPlaybackPosition() + delta)}
-              />
+              <Suspense fallback={<StudioSkeleton />}>
+                <WaveformDeck
+                  fileName={fileName}
+                  duration={audioBuffer.duration}
+                  peaks={peaks}
+                  trimStart={trimStart}
+                  trimEnd={trimEnd}
+                  playing={playing}
+                  getPlaybackPosition={getPlaybackPosition}
+                  analyser={analyserRef.current}
+                  onTrimChange={handleTrimChange}
+                  onSeek={seekTo}
+                  onTogglePlay={handleTogglePlay}
+                  onSkip={handleSkip}
+                />
+              </Suspense>
 
               <div className="mt-3 hidden items-center justify-between rounded-[16px] border border-[var(--line)] bg-[var(--pan)] px-4 py-3 text-xs text-[var(--mut)] lg:flex">
                 <span>
@@ -741,24 +815,26 @@ export default function App() {
                 })}
               </div>
 
-              <StudioControls
-                activeTab={activeTab}
-                settings={settings}
-                activePreset={activePreset}
-                exportFormat={exportFormat}
-                exporting={exporting}
-                exportProgress={exportProgress}
-                exportMessage={exportMessage}
-                downloadReady={downloadReady}
-                onSelectPreset={handleSelectPreset}
-                onChangeSetting={handleChangeSetting}
-                onChangeClean={handleChangeClean}
-                onChangeLimiter={handleChangeLimiter}
-                onChangeEq={handleChangeEq}
-                onChangeExportFormat={setExportFormat}
-                onExport={handleExport}
-                onReset={handleReset}
-              />
+              <Suspense fallback={<StudioSkeleton />}>
+                <StudioControls
+                  activeTab={activeTab}
+                  settings={settings}
+                  activePreset={activePreset}
+                  exportFormat={exportFormat}
+                  exporting={exporting}
+                  exportProgress={exportProgress}
+                  exportMessage={exportMessage}
+                  downloadReady={downloadReady}
+                  onSelectPreset={handleSelectPreset}
+                  onChangeSetting={handleChangeSetting}
+                  onChangeClean={handleChangeClean}
+                  onChangeLimiter={handleChangeLimiter}
+                  onChangeEq={handleChangeEq}
+                  onChangeExportFormat={setExportFormat}
+                  onExport={handleExport}
+                  onReset={handleReset}
+                />
+              </Suspense>
             </div>
           </div>
         )}
